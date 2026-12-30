@@ -18,14 +18,26 @@ namespace GmodAddonInstaller
         private readonly TextBox folder = new TextBox { ReadOnly = true, Dock = DockStyle.Fill };
         private readonly TextBox items = new TextBox { Multiline = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical };
         private readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical };
-        private readonly Button browse = new Button { Text = "Browse...", AutoSize = true };
-        private readonly Button install = new Button { Text = "Install", AutoSize = true };
+        private readonly Button browse = new Button { Text = "Browse...", AutoSize = true, MinimumSize = new Size(110, 0) };
+        private readonly Button install = new Button
+        {
+            Text = "Install",
+            AutoSize = true,
+            MinimumSize = new Size(110, 32),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(0, 99, 177),
+            ForeColor = Color.White
+        };
+        private readonly Label status = new Label { Text = "Ready", AutoSize = true, Anchor = AnchorStyles.Left };
+        private readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Bottom, Height = 6, Visible = false };
 
         public MainForm()
         {
             Text = "GMod Addon Installer";
-            ClientSize = new Size(600, 420);
-            MinimumSize = new Size(480, 360);
+            Font = new Font("Segoe UI", 9.5f);
+            ClientSize = new Size(640, 500);
+            MinimumSize = new Size(520, 440);
+            StartPosition = FormStartPosition.CenterScreen;
             BuildLayout();
             browse.Click += (s, e) => ChooseFolder();
             install.Click += async (s, e) => await InstallAll();
@@ -35,25 +47,46 @@ namespace GmodAddonInstaller
 
         private void BuildLayout()
         {
-            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(10) };
+            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7, Padding = new Padding(14) };
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            foreach (var height in new[] { 0, 0, 0, 40, 0, 60 })
+            foreach (var height in new[] { 0, 0, 0, 40, 0, 0, 60 })
                 table.RowStyles.Add(height == 0 ? new RowStyle(SizeType.AutoSize) : new RowStyle(SizeType.Percent, height));
-            Add(table, new Label { Text = "Game folder", AutoSize = true }, 0, 0);
-            Add(table, folder, 0, 1);
+            AddWide(table, Heading("Game folder"), 0);
+            folder.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            folder.Dock = DockStyle.None;
+            table.Controls.Add(folder, 0, 1);
             table.Controls.Add(browse, 1, 1);
-            Add(table, new Label { Text = "Workshop IDs or links, one per line", AutoSize = true }, 0, 2);
-            Add(table, items, 0, 3);
+            AddWide(table, Heading("Workshop IDs or links (one per line)"), 2);
+            AddWide(table, items, 3);
+            table.Controls.Add(status, 0, 4);
             table.Controls.Add(install, 1, 4);
-            Add(table, log, 0, 5);
+            AddWide(table, Heading("Activity"), 5);
+            AddWide(table, log, 6);
             Controls.Add(table);
+            Controls.Add(progress);
         }
 
-        private static void Add(TableLayoutPanel table, Control control, int column, int row)
+        private Label Heading(string text) => new Label
         {
-            table.Controls.Add(control, column, row);
-            if (row != 1) table.SetColumnSpan(control, 2);
+            Text = text,
+            AutoSize = true,
+            Margin = new Padding(3, 8, 3, 3),
+            Font = new Font(Font, FontStyle.Bold)
+        };
+
+        private static void AddWide(TableLayoutPanel table, Control control, int row)
+        {
+            table.Controls.Add(control, 0, row);
+            table.SetColumnSpan(control, 2);
+        }
+
+        private void SetBusy(bool busy)
+        {
+            install.Enabled = browse.Enabled = !busy;
+            items.ReadOnly = busy;
+            progress.Visible = busy;
+            progress.Style = busy ? ProgressBarStyle.Marquee : ProgressBarStyle.Blocks;
         }
 
         private void LoadFolder()
@@ -96,23 +129,34 @@ namespace GmodAddonInstaller
                 return;
             }
             var lines = items.Lines.Where(line => line.Trim().Length > 0).ToArray();
-            install.Enabled = browse.Enabled = false;
+            if (lines.Length == 0)
+            {
+                Warn("Enter at least one Workshop ID or link.");
+                return;
+            }
+            SetBusy(true);
+            var failures = 0;
             var workshop = new Workshop(DataFolder);
             var game = folder.Text;
-            foreach (var line in lines)
+            for (var i = 0; i < lines.Length; i++)
             {
+                status.Text = "Installing " + (i + 1) + " of " + lines.Length + "...";
                 try
                 {
-                    var id = Naming.ParseId(line);
+                    var id = Naming.ParseId(lines[i]);
                     Write("Installing " + id + "...");
                     var path = await Task.Run(() => Installer.Install(workshop, game, id));
                     Write("Installed: " + path);
                 }
                 // UI boundary: report any failure and continue with the next item.
-                catch (Exception error) { Write("Failed: " + error.Message); }
+                catch (Exception error)
+                {
+                    failures++;
+                    Write("Failed: " + error.Message);
+                }
             }
-            Write("Done.");
-            install.Enabled = browse.Enabled = true;
+            status.Text = failures == 0 ? "Done" : "Done, " + failures + " failed";
+            SetBusy(false);
         }
 
         private void Write(string message) => log.AppendText(message + Environment.NewLine);
