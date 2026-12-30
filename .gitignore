@@ -1,0 +1,30 @@
+# Build output
+bin/
+obj/
+dist/
+TestResults/
+coverage/
+
+# Dependencies and caches
+packages/
+*.nupkg
+
+# Editor and IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+*.pem
+*.key
