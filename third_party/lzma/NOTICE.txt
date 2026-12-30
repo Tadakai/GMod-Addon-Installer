@@ -1,0 +1,1 @@
+Decoder sources from the LZMA SDK by Igor Pavlov (https://www.7-zip.org/sdk.html), placed in the public domain.
