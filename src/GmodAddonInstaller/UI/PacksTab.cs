@@ -93,7 +93,7 @@ namespace GmodAddonInstaller.UI
 
         private void AddButton(string text, Action action)
         {
-            var button = new Button { Text = text, AutoSize = true };
+            var button = Theme.Button(text, text == "Apply");
             button.Click += (s, e) => Try(action);
             bar.Controls.Add(button);
         }
