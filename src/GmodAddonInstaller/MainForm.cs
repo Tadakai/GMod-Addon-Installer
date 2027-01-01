@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -135,28 +136,64 @@ namespace GmodAddonInstaller
                 return;
             }
             SetBusy(true);
-            var failures = 0;
+            var parsed = ParseIds(lines);
+            var failures = lines.Length - parsed.Count;
+            var ids = parsed.Distinct().ToList();
             var workshop = new Workshop(DataFolder);
             var game = folder.Text;
-            for (var i = 0; i < lines.Length; i++)
+            var downloads = await DownloadAll(workshop, ids);
+            for (var i = 0; i < ids.Count; i++)
             {
-                status.Text = "Installing " + (i + 1) + " of " + lines.Length + "...";
-                try
-                {
-                    var id = Naming.ParseId(lines[i]);
-                    Write("Installing " + id + "...");
-                    var path = await Task.Run(() => Installer.Install(workshop, game, id, workshop.Download(id)));
-                    Write("Installed: " + path);
-                }
-                // UI boundary: report any failure and continue with the next item.
-                catch (Exception error)
-                {
-                    failures++;
-                    Write("Failed: " + error.Message);
-                }
+                status.Text = "Installing " + (i + 1) + " of " + ids.Count + "...";
+                if (!await InstallOne(workshop, game, ids[i], downloads)) failures++;
             }
             status.Text = failures == 0 ? "Done" : "Done, " + failures + " failed";
             SetBusy(false);
+        }
+
+        private List<string> ParseIds(IEnumerable<string> lines)
+        {
+            var ids = new List<string>();
+            foreach (var line in lines)
+            {
+                try { ids.Add(Naming.ParseId(line)); }
+                catch (FormatException error) { Write("Failed: " + error.Message); }
+            }
+            return ids;
+        }
+
+        private async Task<IDictionary<string, string>> DownloadAll(Workshop workshop, List<string> ids)
+        {
+            if (ids.Count == 0) return new Dictionary<string, string>();
+            status.Text = "Downloading " + ids.Count + " item(s)...";
+            IProgress<string> output = new Progress<string>(Write);
+            try { return await Task.Run(() => workshop.Download(ids, output.Report)); }
+            // UI boundary: without a download, every item is then reported as failed.
+            catch (Exception error)
+            {
+                Write("Download failed: " + error.Message);
+                return new Dictionary<string, string>();
+            }
+        }
+
+        private async Task<bool> InstallOne(
+            Workshop workshop, string game, string id, IDictionary<string, string> downloads)
+        {
+            try
+            {
+                string download;
+                if (!downloads.TryGetValue(id, out download))
+                    throw new IOException("SteamCMD could not download item " + id + ".");
+                var path = await Task.Run(() => Installer.Install(workshop, game, id, download));
+                Write("Installed: " + path);
+                return true;
+            }
+            // UI boundary: report any failure and continue with the next item.
+            catch (Exception error)
+            {
+                Write("Failed: " + error.Message);
+                return false;
+            }
         }
 
         private void Write(string message) => log.AppendText(message + Environment.NewLine);

@@ -1,12 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Text.RegularExpressions;
+
+[assembly: InternalsVisibleTo("GmodAddonInstaller.Tests")]
 
 namespace GmodAddonInstaller.Core
 {
@@ -35,22 +40,64 @@ namespace GmodAddonInstaller.Core
             }
         }
 
-        /// <summary>Downloads an item and returns its folder. Installs SteamCMD if needed.</summary>
-        public string Download(string id)
+        /// <summary>
+        /// Downloads all items in one SteamCMD session, installing SteamCMD if needed.
+        /// Returns the folder of each downloaded item, keyed by ID.
+        /// </summary>
+        public IDictionary<string, string> Download(IEnumerable<string> ids, Action<string> report)
         {
             var exe = EnsureSteamCmd();
-            var folder = Path.Combine(root, "steamapps", "workshop", "content", "4000", id);
-            // SteamCMD may only update itself on the first run, so try twice.
-            for (var attempt = 0; attempt < 2; attempt++)
+            var pending = ids.Distinct().ToList();
+            var folders = new Dictionary<string, string>();
+            // A second session covers SteamCMD updating itself and transient failures.
+            for (var attempt = 0; attempt < 2 && pending.Count > 0; attempt++)
             {
-                var arguments = "+login anonymous +workshop_download_item 4000 " + id + " +quit";
-                using (var process = Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = false }))
+                foreach (var id in RunSteamCmd(exe, pending, report))
                 {
-                    process.WaitForExit();
-                    if (process.ExitCode == 0 && Directory.Exists(folder)) return folder;
+                    var folder = Path.Combine(root, "steamapps", "workshop", "content", "4000", id);
+                    if (Directory.Exists(folder)) folders[id] = folder;
                 }
+                pending.RemoveAll(folders.ContainsKey);
             }
-            throw new IOException("SteamCMD could not download item " + id + ".");
+            return folders;
+        }
+
+        private List<string> RunSteamCmd(string exe, IEnumerable<string> ids, Action<string> report)
+        {
+            // A script file avoids the command line length limit with long lists.
+            var script = Path.Combine(root, "download.txt");
+            File.WriteAllLines(script, ScriptLines(ids));
+            var start = new ProcessStartInfo(exe, "+runscript \"" + script + "\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true
+            };
+            var succeeded = new List<string>();
+            using (var process = Process.Start(start))
+            {
+                string line;
+                while ((line = process.StandardOutput.ReadLine()) != null)
+                {
+                    // The exit code covers the whole session, so read each item's result.
+                    var id = DownloadedId(line);
+                    if (id != null) succeeded.Add(id);
+                    if (line.Trim().Length > 0) report(line.Trim());
+                }
+                process.WaitForExit();
+            }
+            return succeeded;
+        }
+
+        internal static IEnumerable<string> ScriptLines(IEnumerable<string> ids) =>
+            new[] { "@ShutdownOnFailedCommand 0", "login anonymous" }
+                .Concat(ids.Select(id => "workshop_download_item 4000 " + id))
+                .Concat(new[] { "quit" });
+
+        internal static string DownloadedId(string line)
+        {
+            var match = Regex.Match(line, @"Success\. Downloaded item (\d+)");
+            return match.Success ? match.Groups[1].Value : null;
         }
 
         private string EnsureSteamCmd()

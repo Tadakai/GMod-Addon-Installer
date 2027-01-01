@@ -50,6 +50,28 @@ namespace GmodAddonInstaller.Tests
                 Assert.Throws<InvalidDataException>(() => GmaExtractor.Extract(input, Path.GetTempPath()));
         }
 
+        [Fact]
+        public void ScriptDownloadsEveryItemInOneSession()
+        {
+            var lines = Workshop.ScriptLines(new[] { "1", "2" });
+
+            Assert.Equal(new[]
+            {
+                "@ShutdownOnFailedCommand 0",
+                "login anonymous",
+                "workshop_download_item 4000 1",
+                "workshop_download_item 4000 2",
+                "quit"
+            }, lines);
+        }
+
+        [Fact]
+        public void DownloadedIdReadsOnlySuccessLines()
+        {
+            Assert.Equal("123", Workshop.DownloadedId("Success. Downloaded item 123 to \"x\" (2 bytes)"));
+            Assert.Null(Workshop.DownloadedId("ERROR! Download item 123 failed (Failure)."));
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();
