@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -93,7 +94,7 @@ namespace GmodAddonInstaller.UI
         {
             if (!AddonFolder.IsGameFolder(gameFolder()) || Lines().Count == 0)
             {
-                log("Choose the game folder and enter at least one Workshop ID or link.");
+                log("Choose the game folder in Settings and enter at least one Workshop ID or link.");
                 return;
             }
             SetBusy(true);
@@ -112,6 +113,8 @@ namespace GmodAddonInstaller.UI
                 if (!await InstallOne(workshop, game, ids[i], downloads)) failures++;
             }
             status.Text = failures == 0 ? "Done" : "Done, " + failures + " failed";
+            log(failures == 0 ? "Installed " + ids.Count + " addon(s)."
+                : failures + " item(s) failed. Enable the debug log in Settings for details.");
             SetBusy(false);
         }
 
@@ -127,7 +130,7 @@ namespace GmodAddonInstaller.UI
         {
             if (ids.Count == 0) return new Dictionary<string, string>();
             status.Text = "Downloading " + ids.Count + " item(s)...";
-            IProgress<string> output = new Progress<string>(log);
+            IProgress<string> output = new Progress<string>(line => Trace.WriteLine(line));
             try { return await Task.Run(() => workshop.Download(ids, output.Report)); }
             // UI boundary: without a download, every item is then reported as failed.
             catch (Exception error)
@@ -147,7 +150,7 @@ namespace GmodAddonInstaller.UI
                     throw new IOException("SteamCMD could not download item " + id + ".");
                 PreviewRow row;
                 var path = await Task.Run(() => Installer.Install(workshop, game, id, download));
-                log("Installed: " + path);
+                Trace.WriteLine("Installed: " + path);
                 if (rows.TryGetValue(id, out row)) row.State = "Installed";
                 return true;
             }
