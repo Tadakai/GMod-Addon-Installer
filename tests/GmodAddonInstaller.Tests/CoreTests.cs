@@ -176,6 +176,19 @@ namespace GmodAddonInstaller.Tests
             Directory.Delete(data, true);
         }
 
+        [Fact]
+        public void AddingToPackKeepsItsAddonsWithoutDuplicates()
+        {
+            var data = NewGame();
+            var store = new PackStore(data);
+
+            store.Add("rp", new[] { "one" });
+            store.Add("rp", new[] { "one", "two" });
+
+            Assert.Equal(new[] { "one", "two" }, store.Load()[0].Addons);
+            Directory.Delete(data, true);
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();

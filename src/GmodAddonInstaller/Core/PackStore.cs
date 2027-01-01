@@ -39,6 +39,16 @@ namespace GmodAddonInstaller.Core
             using (var output = File.Create(file)) serializer.WriteObject(output, packs);
         }
 
+        /// <summary>Adds addons to the named pack, creating it when needed.</summary>
+        public void Add(string name, IEnumerable<string> addons)
+        {
+            var all = Load().ToList();
+            var pack = all.FirstOrDefault(p => p.Name == name);
+            if (pack == null) all.Add(pack = new Pack { Name = name });
+            pack.Addons = (pack.Addons ?? new string[0]).Union(addons, StringComparer.OrdinalIgnoreCase).ToArray();
+            Save(all.ToArray());
+        }
+
         /// <summary>
         /// Enables the addons of the pack and disables all others.
         /// Returns one message for each addon that is missing or could not be moved.
