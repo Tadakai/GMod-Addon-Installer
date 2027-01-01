@@ -118,6 +118,34 @@ namespace GmodAddonInstaller.Tests
             Directory.Delete(game, true);
         }
 
+        [Fact]
+        public void PackEnablesItsAddonsAndDisablesTheRest()
+        {
+            var game = NewGame("one", "two");
+            var library = new AddonLibrary(game);
+            library.SetEnabled(library.List()[0], false);
+
+            var errors = new PackStore(game).Apply(library, new Pack { Addons = new[] { "one", "gone" } });
+
+            var addons = library.List();
+            Assert.True(addons[0].Enabled && !addons[1].Enabled);
+            Assert.True(errors.Count == 1);
+            Directory.Delete(game, true);
+        }
+
+        [Fact]
+        public void PacksSurviveSaveAndLoad()
+        {
+            var data = NewGame();
+            new PackStore(data).Save(new[] { new Pack { Name = "rp", Addons = new[] { "one" } } });
+
+            var pack = new PackStore(data).Load()[0];
+
+            Assert.Equal("rp", pack.Name);
+            Assert.Equal("one", pack.Addons[0]);
+            Directory.Delete(data, true);
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();
