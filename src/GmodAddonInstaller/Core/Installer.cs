@@ -7,10 +7,9 @@ namespace GmodAddonInstaller.Core
     /// <summary>Runs the full installation of one Workshop item.</summary>
     public static class Installer
     {
-        /// <summary>Downloads, unpacks and installs an item, returning its folder.</summary>
-        public static string Install(Workshop workshop, string gameFolder, string id)
+        /// <summary>Unpacks and installs a downloaded item, returning its folder.</summary>
+        public static string Install(Workshop workshop, string gameFolder, string id, string download)
         {
-            var download = workshop.Download(id);
             var gma = Directory.GetFiles(download, "*.gma").FirstOrDefault();
             var temporary = gma == null ? Path.GetTempFileName() : null;
             try

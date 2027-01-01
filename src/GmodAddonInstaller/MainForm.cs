@@ -145,7 +145,7 @@ namespace GmodAddonInstaller
                 {
                     var id = Naming.ParseId(lines[i]);
                     Write("Installing " + id + "...");
-                    var path = await Task.Run(() => Installer.Install(workshop, game, id));
+                    var path = await Task.Run(() => Installer.Install(workshop, game, id, workshop.Download(id)));
                     Write("Installed: " + path);
                 }
                 // UI boundary: report any failure and continue with the next item.
