@@ -206,6 +206,25 @@ namespace GmodAddonInstaller.Tests
             Directory.Delete(data, true);
         }
 
+        [Fact]
+        public void PackIsRenamedAndDetectedAsActive()
+        {
+            var game = NewGame("one", "two");
+            var store = new PackStore(game);
+            var library = new AddonLibrary(game);
+            store.Put(new Pack { Name = "old", Addons = new[] { "one" } });
+
+            store.Put(new Pack { Name = "new", Addons = new[] { "one" } }, "old");
+            Assert.True(store.Load().Length == 1 && !PackStore.IsActive(library.List(), store.Load()[0]));
+            store.Apply(library, store.Load()[0]);
+
+            Assert.True(PackStore.IsActive(library.List(), store.Load()[0]));
+            Assert.Throws<IOException>(() => store.Put(new Pack { Name = "new", Addons = new string[0] }));
+            store.Remove("new");
+            Assert.True(store.Load().Length == 0);
+            Directory.Delete(game, true);
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();

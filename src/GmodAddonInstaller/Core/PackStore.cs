@@ -39,6 +39,27 @@ namespace GmodAddonInstaller.Core
             using (var output = File.Create(file)) serializer.WriteObject(output, packs);
         }
 
+        /// <summary>Saves a pack, replacing the one previously called <paramref name="oldName"/>.</summary>
+        public void Put(Pack pack, string oldName = null)
+        {
+            var others = Load().Where(p => p.Name != oldName).ToList();
+            if (others.Any(p => p.Name == pack.Name))
+                throw new IOException("A pack is already called " + pack.Name + ".");
+            others.Add(pack);
+            Save(others.ToArray());
+        }
+
+        /// <summary>Removes the named pack. Addons are not touched.</summary>
+        public void Remove(string name) => Save(Load().Where(p => p.Name != name).ToArray());
+
+        /// <summary>True when exactly the installed addons of the pack are enabled.</summary>
+        public static bool IsActive(IEnumerable<InstalledAddon> addons, Pack pack)
+        {
+            var wanted = new HashSet<string>(pack.Addons ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            var installed = addons.ToList();
+            return installed.Any(a => wanted.Contains(a.Name)) && installed.All(a => a.Enabled == wanted.Contains(a.Name));
+        }
+
         /// <summary>Adds addons to the named pack, creating it when needed.</summary>
         public void Add(string name, IEnumerable<string> addons)
         {
