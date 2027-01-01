@@ -26,18 +26,27 @@ namespace GmodAddonInstaller.Core
         public Workshop(string dataFolder) => root = Path.Combine(dataFolder, "steamcmd");
 
         /// <summary>Returns the addon title, or null when Steam has none.</summary>
-        public string GetTitle(string id)
+        public string GetTitle(string id) =>
+            GetDetails(new[] { id }).TryGetValue(id, out var item) ? item.Title : null;
+
+        /// <summary>Returns title and preview address of the items Steam knows, keyed by ID.</summary>
+        public static Dictionary<string, Item> GetDetails(IList<string> ids)
         {
             using (var client = new WebClient())
             {
-                var form = new NameValueCollection { { "itemcount", "1" }, { "publishedfileids[0]", id } };
+                var form = new NameValueCollection { { "itemcount", ids.Count.ToString() } };
+                for (var i = 0; i < ids.Count; i++) form.Add("publishedfileids[" + i + "]", ids[i]);
                 using (var body = new MemoryStream(client.UploadValues(DetailsUrl, form)))
-                {
-                    var serializer = new DataContractJsonSerializer(typeof(Reply));
-                    var reply = (Reply)serializer.ReadObject(body);
-                    return reply.Response?.Items?.FirstOrDefault()?.Title;
-                }
+                    return ReadDetails(body);
             }
+        }
+
+        internal static Dictionary<string, Item> ReadDetails(Stream body)
+        {
+            var reply = (Reply)new DataContractJsonSerializer(typeof(Reply)).ReadObject(body);
+            var items = reply.Response?.Items ?? new Item[0];
+            return items.Where(item => item.Id != null).GroupBy(item => item.Id)
+                .ToDictionary(group => group.Key, group => group.First());
         }
 
         /// <summary>
@@ -125,9 +134,12 @@ namespace GmodAddonInstaller.Core
             [DataMember(Name = "publishedfiledetails")] public Item[] Items { get; set; }
         }
 
+        /// <summary>Public details of one Workshop item.</summary>
         [DataContract]
-        private sealed class Item
+        public sealed class Item
         {
+            [DataMember(Name = "publishedfileid")] public string Id { get; set; }
+            [DataMember(Name = "preview_url")] public string PreviewUrl { get; set; }
             [DataMember(Name = "title")] public string Title { get; set; }
         }
     }

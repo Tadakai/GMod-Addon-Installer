@@ -146,6 +146,16 @@ namespace GmodAddonInstaller.Tests
             Directory.Delete(data, true);
         }
 
+        [Fact]
+        public void DetailsAreReadById()
+        {
+            var json = "{\"response\":{\"publishedfiledetails\":[{\"publishedfileid\":\"7\",\"title\":\"Map\"}]}}";
+
+            var details = Workshop.ReadDetails(new MemoryStream(Encoding.UTF8.GetBytes(json)));
+
+            Assert.Equal("Map", details["7"].Title);
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();
