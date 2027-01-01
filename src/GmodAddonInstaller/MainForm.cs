@@ -44,7 +44,7 @@ namespace GmodAddonInstaller
             ClientSize = new Size(760, 680);
             MinimumSize = new Size(620, 600);
             StartPosition = FormStartPosition.CenterScreen;
-            addons = new AddonsTab(() => folder.Text, DataFolder, Write);
+            addons = new AddonsTab(() => folder.Text, DataFolder, new Thumbnails(DataFolder), Write);
             packs = new PacksTab(() => folder.Text, DataFolder, Write);
             BuildLayout();
             tabs.SelectedIndexChanged += async (s, e) => await ReloadTab();

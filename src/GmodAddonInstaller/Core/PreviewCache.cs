@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Net;
 
@@ -26,6 +27,8 @@ namespace GmodAddonInstaller.Core
             }
             // A missing picture is not worth failing the list for.
             catch (WebException) { return null; }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
             finally { File.Delete(partial); }
         }
     }
