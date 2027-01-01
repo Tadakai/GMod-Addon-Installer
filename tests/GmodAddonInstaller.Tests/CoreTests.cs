@@ -101,6 +101,23 @@ namespace GmodAddonInstaller.Tests
             return game;
         }
 
+        [Fact]
+        public void InstallUpdatesDisabledAddonInPlace()
+        {
+            var game = NewGame();
+            Directory.CreateDirectory(Path.Combine(game, "garrysmod"));
+            var gma = Path.Combine(game, "a.gma");
+            File.WriteAllBytes(gma, Archive("lua/a.lua"));
+            var library = new AddonLibrary(game);
+            AddonFolder.Install(game, gma, "7", "map");
+            library.SetEnabled(library.List()[0], false);
+
+            AddonFolder.Install(game, gma, "7", "map");
+
+            Assert.True(library.List().Count == 1 && !library.List()[0].Enabled);
+            Directory.Delete(game, true);
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();

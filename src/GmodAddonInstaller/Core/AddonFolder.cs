@@ -39,10 +39,13 @@ namespace GmodAddonInstaller.Core
 
         private static string ChooseTarget(string addons, string id, string name)
         {
-            var installed = Directory.GetDirectories(addons).FirstOrDefault(d => Owns(d, id));
+            var disabled = addons + "_disabled";
+            var roots = new[] { addons, disabled }.Where(Directory.Exists);
+            // A disabled addon is updated where it is, so it stays disabled.
+            var installed = roots.SelectMany(Directory.GetDirectories).FirstOrDefault(d => Owns(d, id));
             if (installed != null) return installed;
             var target = Path.Combine(addons, name);
-            if (Directory.Exists(target)) target += "_" + id;
+            if (Directory.Exists(target) || Directory.Exists(Path.Combine(disabled, name))) target += "_" + id;
             if (Directory.Exists(target))
                 throw new IOException("Folder already exists and will not be replaced: " + target);
             return target;
