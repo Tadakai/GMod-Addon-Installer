@@ -22,12 +22,16 @@ namespace GmodAddonInstaller.Core
         private const string DetailsUrl =
             "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/";
         private readonly string root;
+        private readonly DetailsCache details;
 
-        public Workshop(string dataFolder) => root = Path.Combine(dataFolder, "steamcmd");
+        public Workshop(string dataFolder)
+        {
+            root = Path.Combine(dataFolder, "steamcmd");
+            details = new DetailsCache(dataFolder);
+        }
 
         /// <summary>Returns the addon title, or null when Steam has none.</summary>
-        public string GetTitle(string id) =>
-            GetDetails(new[] { id }).TryGetValue(id, out var item) ? item.Title : null;
+        public string GetTitle(string id) => details.Get(new[] { id })[id].Title;
 
         /// <summary>Returns title and preview address of the items Steam knows, keyed by ID.</summary>
         public static Dictionary<string, Item> GetDetails(IList<string> ids)

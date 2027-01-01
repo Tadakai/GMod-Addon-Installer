@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using GmodAddonInstaller.Core;
@@ -154,6 +155,25 @@ namespace GmodAddonInstaller.Tests
             var details = Workshop.ReadDetails(new MemoryStream(Encoding.UTF8.GetBytes(json)));
 
             Assert.Equal("Map", details["7"].Title);
+        }
+
+        [Fact]
+        public void DetailsAreRequestedOnlyOnce()
+        {
+            var data = NewGame();
+            var requests = 0;
+            Func<IList<string>, Dictionary<string, Workshop.Item>> fetch = ids =>
+            {
+                requests++;
+                return new Dictionary<string, Workshop.Item> { { "1", new Workshop.Item { Id = "1", Title = "Map" } } };
+            };
+
+            new DetailsCache(data, fetch).Get(new[] { "1", "2" });
+            var cached = new DetailsCache(data, fetch).Get(new[] { "1", "2" });
+
+            Assert.Equal(1, requests);
+            Assert.Equal("Map", cached["1"].Title);
+            Directory.Delete(data, true);
         }
 
         private static byte[] Archive(string name)
