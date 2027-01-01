@@ -189,6 +189,23 @@ namespace GmodAddonInstaller.Tests
             Directory.Delete(data, true);
         }
 
+        [Fact]
+        public void SettingsMigrateTheOldFolderAndPersist()
+        {
+            var data = NewGame();
+            Directory.CreateDirectory(data);
+            File.WriteAllText(Path.Combine(data, "game-folder.txt"), "game");
+
+            var settings = AppSettings.Load(data);
+            Assert.Equal("game", settings.GameFolder);
+            Assert.True(!settings.ShowDebugLog);
+            settings.Theme = "Dark";
+            settings.Save(data);
+
+            Assert.Equal("Dark", AppSettings.Load(data).Theme);
+            Directory.Delete(data, true);
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();
