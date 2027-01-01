@@ -7,6 +7,8 @@ namespace GmodAddonInstaller.UI
     internal sealed class SelectionBar : FlowLayoutPanel
     {
         private readonly ComboBox pack = new ComboBox { Width = 200, FlatStyle = FlatStyle.Flat, Margin = new Padding(3, 8, 3, 3) };
+        private readonly Label hint = new Label { AutoSize = true, Margin = new Padding(3, 12, 3, 3) };
+        private string verb;
         private readonly Button add = Theme.Button("Add", true);
 
         public SelectionBar(Action<string> confirmed, Action cancelled)
@@ -17,19 +19,29 @@ namespace GmodAddonInstaller.UI
             var cancel = Theme.Button("Cancel");
             add.Click += (s, e) => confirmed(pack.Text.Trim());
             cancel.Click += (s, e) => cancelled();
-            Controls.Add(new Label { Text = "Click addons to select them. Pack:", AutoSize = true, Margin = new Padding(3, 12, 3, 3) });
+            Controls.Add(hint);
             Controls.AddRange(new Control[] { pack, add, cancel });
         }
 
-        /// <summary>Shows the bar with the names of the existing packs.</summary>
-        public void Open(object[] names)
+        /// <summary>Shows the bar; pack names are given only when adding to a pack.</summary>
+        public void Open(string verb, object[] names)
         {
+            this.verb = verb;
+            pack.Visible = names != null;
             pack.Items.Clear();
-            pack.Items.AddRange(names);
-            pack.Text = names.Length > 0 ? names[0].ToString() : "My pack";
+            if (names != null) pack.Items.AddRange(names);
+            pack.Text = names?.Length > 0 ? names[0].ToString() : "My pack";
+            hint.Text = "Click addons to select them." + (names == null ? "" : " Pack:");
             Visible = true;
         }
 
-        public int Count { set { add.Text = "Add " + value; add.Enabled = value > 0; } }
+        public int Count
+        {
+            set
+            {
+                add.Text = verb + " " + value;
+                add.Enabled = value > 0;
+            }
+        }
     }
 }

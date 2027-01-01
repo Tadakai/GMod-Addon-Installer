@@ -20,7 +20,9 @@ namespace GmodAddonInstaller.UI
         private readonly Action<string> log;
         private readonly Catalog catalog;
         private readonly PackStore packs;
-        private bool selecting;
+        // Set while addons are being selected.
+        private Action<string> confirmed;
+        private Func<InstalledAddon, bool> selectable;
 
         public AddonsTab(Func<string> gameFolder, string dataFolder, Thumbnails thumbnails, Action<string> log)
         {
@@ -28,7 +30,7 @@ namespace GmodAddonInstaller.UI
             this.log = log;
             catalog = new Catalog(dataFolder, thumbnails, log);
             packs = new PackStore(dataFolder);
-            bar = new SelectionBar(AddToPack, EndSelection);
+            bar = new SelectionBar(name => confirmed(name), EndSelection);
             Dock = DockStyle.Fill;
             var refresh = Theme.Button("Refresh");
             refresh.Dock = DockStyle.Top;
@@ -71,28 +73,70 @@ namespace GmodAddonInstaller.UI
         {
             var addon = card.Addon;
             var menu = new ContextMenuStrip { BackColor = Theme.Field, ForeColor = Theme.Text, ShowImageMargin = false };
-            menu.Items.Add(addon.Enabled ? "Disable" : "Enable", null,
-                (s, e) => Change(() => new AddonLibrary(gameFolder()).SetEnabled(addon, !addon.Enabled)));
-            menu.Items.Add("Add to pack...", null, (s, e) => Try(() => StartSelection(card)));
-            menu.Items.Add("Uninstall...", null, (s, e) => Uninstall(addon));
+            if (addon.Enabled)
+                menu.Items.Add("Disable...", null, (s, e) => SelectToDisable(card));
+            else
+                menu.Items.Add("Enable", null, (s, e) => Change(() => new AddonLibrary(gameFolder()).SetEnabled(addon, true)));
+            menu.Items.Add("Add to pack...", null, (s, e) => Try(() => SelectForPack(card)));
+            menu.Items.Add("Uninstall...", null, (s, e) => SelectToUninstall(card));
             // Disposed after the click handlers have run.
             menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
             menu.Show(position);
         }
 
-        private void Clicked(AddonCard card)
+        private void SelectToDisable(AddonCard first) => StartSelection(first, "Disable", null,
+            addon => addon.Enabled, name => Disable());
+
+        private void SelectToUninstall(AddonCard first) => StartSelection(first, "Uninstall", null,
+            addon => true, name => Uninstall());
+
+        private void SelectForPack(AddonCard first) => StartSelection(first, "Add",
+            packs.Load().Select(p => (object)p.Name).ToArray(), addon => true, AddToPack);
+
+        private void StartSelection(AddonCard first, string verb, object[] packNames,
+            Func<InstalledAddon, bool> filter, Action<string> action)
         {
-            if (!selecting) return;
-            card.Selected = !card.Selected;
-            bar.Count = cards.Values.Count(c => c.Selected);
+            EndSelection();
+            bar.Open(verb, packNames);
+            selectable = filter;
+            confirmed = action;
+            Clicked(first);
         }
 
-        private void StartSelection(AddonCard first)
+        private void Clicked(AddonCard card)
         {
-            bar.Open(packs.Load().Select(p => (object)p.Name).ToArray());
-            selecting = true;
-            first.Selected = false;
-            Clicked(first);
+            if (confirmed == null || !selectable(card.Addon)) return;
+            card.Selected = !card.Selected;
+            bar.Count = Selected().Count;
+        }
+
+        private List<InstalledAddon> Selected() =>
+            cards.Values.Where(c => c.Selected).Select(c => c.Addon).ToList();
+
+        private void Disable()
+        {
+            var library = new AddonLibrary(gameFolder());
+            Finish("Disabled", Selected(), addon => library.SetEnabled(addon, false));
+        }
+
+        private void Uninstall()
+        {
+            var chosen = Selected();
+            var names = string.Join("\n", chosen.Take(10).Select(a => a.Name))
+                + (chosen.Count > 10 ? "\n..." : "");
+            var answer = MessageBox.Show(this, "Permanently delete " + chosen.Count + " addon(s)?\n\n" + names,
+                "Uninstall", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (answer == DialogResult.Yes) Finish("Uninstalled", chosen, new AddonLibrary(gameFolder()).Uninstall);
+        }
+
+        private void Finish(string done, List<InstalledAddon> chosen, Action<InstalledAddon> action)
+        {
+            var errors = AddonLibrary.ForEach(chosen, action);
+            foreach (var error in errors) log(error);
+            log(done + " " + (chosen.Count - errors.Count) + " addon(s)."
+                + (errors.Count == 0 ? "" : " " + errors.Count + " failed, see the debug log."));
+            EndSelection();
+            Change(() => { });
         }
 
         private void AddToPack(string name)
@@ -102,7 +146,7 @@ namespace GmodAddonInstaller.UI
                 log("Enter a pack name.");
                 return;
             }
-            var names = cards.Values.Where(c => c.Selected).Select(c => c.Addon.Name).ToList();
+            var names = Selected().Select(a => a.Name).ToList();
             Try(() =>
             {
                 packs.Add(name, names);
@@ -113,16 +157,9 @@ namespace GmodAddonInstaller.UI
 
         private void EndSelection()
         {
-            selecting = false;
+            confirmed = null;
             bar.Visible = false;
             foreach (var card in cards.Values) card.Selected = false;
-        }
-
-        private void Uninstall(InstalledAddon addon)
-        {
-            var answer = MessageBox.Show(this, "Permanently delete \"" + addon.Name + "\"?", "Uninstall",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-            if (answer == DialogResult.Yes) Change(() => new AddonLibrary(gameFolder()).Uninstall(addon));
         }
 
         private async void Change(Action action)
