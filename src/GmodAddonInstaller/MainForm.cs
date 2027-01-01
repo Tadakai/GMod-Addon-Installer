@@ -38,7 +38,7 @@ namespace GmodAddonInstaller
             Func<string> game = () => settings.GameFolder;
             install = new InstallTab(game, DataFolder, thumbnails, Notify);
             addons = new AddonsTab(game, DataFolder, thumbnails, Notify);
-            packs = new PacksTab(game, DataFolder, Notify);
+            packs = new PacksTab(game, DataFolder, thumbnails, Notify);
             options = new SettingsTab(settings, SettingsChanged, Notify);
             BuildLayout();
             Theme.Apply(this);
@@ -69,7 +69,7 @@ namespace GmodAddonInstaller
             {
                 Select(section);
                 if (section == addons) await addons.Reload();
-                if (section == packs) packs.Reload();
+                if (section == packs) packs.ShowTab();
             };
             navigation.Controls.Add(button);
             content.Controls.Add(section);

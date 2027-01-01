@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
@@ -7,96 +8,120 @@ using GmodAddonInstaller.Core;
 
 namespace GmodAddonInstaller.UI
 {
-    /// <summary>Creates, applies and deletes addon packs.</summary>
+    /// <summary>Shows packs as cards and opens the pack editor.</summary>
     internal sealed class PacksTab : UserControl
     {
-        private readonly ListBox packs = new ListBox { Dock = DockStyle.Left, Width = 180 };
-        private readonly CheckedListBox addons = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true };
-        private readonly TextBox name = new TextBox { Width = 180 };
-        private readonly FlowLayoutPanel bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        private readonly SmoothPanel grid = new SmoothPanel();
+        private readonly Panel overview = new Panel { Dock = DockStyle.Fill };
+        private readonly PackEditor editor;
         private readonly Func<string> gameFolder;
         private readonly PackStore store;
+        private readonly Thumbnails thumbnails;
+        private readonly DetailsCache details;
         private readonly Action<string> log;
+        private string editing;
 
-        public PacksTab(Func<string> gameFolder, string dataFolder, Action<string> log)
+        public PacksTab(Func<string> gameFolder, string dataFolder, Thumbnails thumbnails, Action<string> log)
         {
             this.gameFolder = gameFolder;
+            this.thumbnails = thumbnails;
             this.log = log;
             store = new PackStore(dataFolder);
+            details = new DetailsCache(dataFolder);
+            editor = new PackEditor(new Catalog(dataFolder, thumbnails, log), Save, Reload) { Visible = false };
             Dock = DockStyle.Fill;
-            bar.Controls.Add(new Label { Text = "Pack name", AutoSize = true, Margin = new Padding(3, 8, 3, 3) });
-            bar.Controls.Add(name);
-            AddButton("New", () => { packs.ClearSelected(); ShowPack(null); });
-            AddButton("Save", Save);
-            AddButton("Apply", Apply);
-            AddButton("Delete", Delete);
-            Controls.Add(addons);
-            Controls.Add(packs);
-            Controls.Add(bar);
-            packs.SelectedIndexChanged += (s, e) => Try(() => ShowPack(packs.SelectedItem as Pack));
+            var create = Theme.Button("+ New pack", true);
+            create.Dock = DockStyle.Top;
+            create.Click += (s, e) => Edit(null);
+            overview.Controls.AddRange(new Control[] { grid, create });
+            Controls.AddRange(new Control[] { overview, editor });
         }
 
-        /// <summary>Reads the saved packs and the addon folders again.</summary>
+        /// <summary>Refreshes the cards, keeping a pack that is still being edited.</summary>
+        public void ShowTab()
+        {
+            if (!editor.Visible) Reload();
+        }
+
+        /// <summary>Returns to the pack cards and reads everything again.</summary>
         public void Reload() => Try(() =>
         {
-            packs.Items.Clear();
-            packs.Items.AddRange(store.Load());
-            ShowPack(null);
+            editor.Visible = false;
+            overview.Visible = true;
+            foreach (var old in grid.Controls.Cast<Control>().ToArray()) old.Dispose();
+            var installed = Installed();
+            var packs = store.Load();
+            if (packs.Length == 0)
+                grid.Controls.Add(new Label { Text = "No packs yet. A pack turns on a group of addons and turns off all others.", AutoSize = true });
+            foreach (var pack in packs)
+            {
+                var card = new PackCard(pack, PackStore.IsActive(installed, pack), () => Apply(pack), () => Edit(pack), () => Delete(pack));
+                grid.Controls.Add(card);
+                FillCover(card, PackCard.CoverAddons(pack, installed));
+            }
         });
 
-        private void ShowPack(Pack pack)
+        private List<InstalledAddon> Installed() => AddonFolder.IsGameFolder(gameFolder())
+            ? new AddonLibrary(gameFolder()).List() : new List<InstalledAddon>();
+
+        private async void FillCover(PackCard card, List<InstalledAddon> addons)
         {
-            name.Text = pack?.Name ?? "";
-            addons.Items.Clear();
-            if (!AddonFolder.IsGameFolder(gameFolder())) return;
-            var installed = new AddonLibrary(gameFolder()).List().Select(a => a.Name).ToArray();
-            var wanted = pack?.Addons ?? new string[0];
-            // Missing addons stay listed so that saving does not drop them from the pack.
-            foreach (var addon in installed.Union(wanted, StringComparer.OrdinalIgnoreCase))
-                addons.Items.Add(addon, wanted.Contains(addon, StringComparer.OrdinalIgnoreCase));
+            if (addons.Count == 0) return;
+            try
+            {
+                var ids = addons.Select(a => a.Id).ToList();
+                var found = await System.Threading.Tasks.Task.Run(() => details.Get(ids));
+                for (var i = 0; i < ids.Count; i++)
+                {
+                    var picture = await thumbnails.Get(ids[i], found[ids[i]].PreviewUrl);
+                    if (card.IsDisposed) return;
+                    card.Covers[i].Image = picture;
+                }
+            }
+            catch (System.Net.WebException error) { log("Could not load pack pictures: " + error.Message); }
+            catch (SerializationException error) { log("Could not read addon details: " + error.Message); }
         }
 
-        private void Save()
+        private async void Edit(Pack pack)
         {
-            var title = name.Text.Trim();
-            if (title.Length == 0)
+            List<InstalledAddon> installed = null;
+            Try(() => installed = Installed());
+            if (installed == null) return;
+            editing = pack?.Name;
+            overview.Visible = false;
+            editor.Visible = true;
+            await editor.Open(pack, installed);
+        }
+
+        private void Save(Pack pack) => Try(() =>
+        {
+            if (pack.Name.Length == 0)
             {
-                log("Enter a pack name.");
+                log("Give the pack a name.");
                 return;
             }
-            var pack = new Pack { Name = title, Addons = addons.CheckedItems.Cast<string>().ToArray() };
-            // Loading first keeps an unreadable file from being overwritten.
-            store.Save(store.Load().Where(p => p.Name != title).Concat(new[] { pack }).ToArray());
+            store.Put(pack, editing);
+            log("Saved pack: " + pack.Name);
             Reload();
-            log("Saved pack: " + title);
-        }
+        });
 
-        private void Apply()
+        private void Apply(Pack pack) => Try(() =>
         {
-            var pack = packs.SelectedItem as Pack;
-            if (pack == null || !AddonFolder.IsGameFolder(gameFolder())) return;
+            if (!AddonFolder.IsGameFolder(gameFolder())) return;
             var errors = store.Apply(new AddonLibrary(gameFolder()), pack);
             foreach (var error in errors) log(error);
-            log("Applied pack " + pack.Name + (errors.Count == 0 ? "." : " with problems."));
-        }
+            log("Applied pack " + pack.Name + (errors.Count == 0 ? "." : " with " + errors.Count + " problem(s). See the debug log."));
+            Reload();
+        });
 
-        private void Delete()
+        private void Delete(Pack pack) => Try(() =>
         {
-            var pack = packs.SelectedItem as Pack;
-            if (pack == null) return;
             var answer = MessageBox.Show(this, "Delete the pack \"" + pack.Name + "\"? Addons are kept.", "Packs",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) return;
-            store.Save(store.Load().Where(p => p.Name != pack.Name).ToArray());
+            store.Remove(pack.Name);
             Reload();
-        }
-
-        private void AddButton(string text, Action action)
-        {
-            var button = Theme.Button(text, text == "Apply");
-            button.Click += (s, e) => Try(action);
-            bar.Controls.Add(button);
-        }
+        });
 
         private void Try(Action action)
         {

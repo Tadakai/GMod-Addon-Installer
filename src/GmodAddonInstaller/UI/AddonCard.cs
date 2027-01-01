@@ -22,11 +22,13 @@ namespace GmodAddonInstaller.UI
             more.MinimumSize = Size.Empty;
             more.Bounds = new Rectangle(128, 210, 34, 28);
             more.Click += (s, e) => menu(this, more.PointToScreen(new Point(0, more.Height)));
+            // Without a menu the card is only selectable.
+            more.Visible = menu != null;
             Controls.AddRange(new Control[] { picture, title, info, more });
             foreach (var control in new Control[] { this, picture, title, info })
                 control.MouseUp += (s, e) =>
                 {
-                    if (e.Button == MouseButtons.Right) menu(this, Cursor.Position);
+                    if (e.Button == MouseButtons.Right) menu?.Invoke(this, Cursor.Position);
                     else if (e.Button == MouseButtons.Left) clicked(this);
                 };
             title.Text = addon.Name;
@@ -46,7 +48,8 @@ namespace GmodAddonInstaller.UI
             {
                 selected = value;
                 BackColor = value ? Theme.Accent : Theme.Surface;
-                info.ForeColor = value ? Theme.Text : Theme.Muted;
+                info.ForeColor = value ? Theme.OnAccent : Theme.Muted;
+                title.ForeColor = value ? Theme.OnAccent : Addon.Enabled ? Theme.Text : Theme.Muted;
             }
         }
 
@@ -56,7 +59,6 @@ namespace GmodAddonInstaller.UI
             Addon = addon;
             Selected = selected;
             info.Text = (addon.Id == null ? "Added manually" : "ID " + addon.Id) + (addon.Enabled ? "" : "\nDisabled");
-            title.ForeColor = addon.Enabled ? Theme.Text : Theme.Muted;
         }
     }
 }

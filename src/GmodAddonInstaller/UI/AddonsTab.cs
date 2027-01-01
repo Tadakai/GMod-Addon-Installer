@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Runtime.Serialization;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -19,17 +18,15 @@ namespace GmodAddonInstaller.UI
         private readonly SelectionBar bar;
         private readonly Func<string> gameFolder;
         private readonly Action<string> log;
-        private readonly DetailsCache details;
+        private readonly Catalog catalog;
         private readonly PackStore packs;
-        private readonly Thumbnails thumbnails;
         private bool selecting;
 
         public AddonsTab(Func<string> gameFolder, string dataFolder, Thumbnails thumbnails, Action<string> log)
         {
             this.gameFolder = gameFolder;
             this.log = log;
-            this.thumbnails = thumbnails;
-            details = new DetailsCache(dataFolder);
+            catalog = new Catalog(dataFolder, thumbnails, log);
             packs = new PackStore(dataFolder);
             bar = new SelectionBar(AddToPack, EndSelection);
             Dock = DockStyle.Fill;
@@ -43,23 +40,7 @@ namespace GmodAddonInstaller.UI
         public async Task Reload(bool refresh = false)
         {
             Try(Sync);
-            var shown = cards.Values.Where(card => card.Addon.Id != null).ToList();
-            if (shown.Count == 0) return;
-            try
-            {
-                var ids = shown.Select(card => card.Addon.Id).ToList();
-                var found = await Task.Run(() => details.Get(ids, refresh));
-                await Task.WhenAll(shown.Select(card => Fill(card, found[card.Addon.Id])));
-            }
-            catch (WebException error) { log("Could not load addon details: " + error.Message); }
-            catch (SerializationException error) { log("Could not read addon details: " + error.Message); }
-        }
-
-        private async Task Fill(AddonCard card, Workshop.Item item)
-        {
-            card.Title = item.Title;
-            var picture = await thumbnails.Get(card.Addon.Id, item.PreviewUrl);
-            if (!card.IsDisposed) card.Picture = picture;
+            await catalog.Fill(cards.Values.ToList(), refresh);
         }
 
         // Existing cards are kept, so only new or removed addons cost any work.
