@@ -35,6 +35,7 @@ namespace GmodAddonInstaller
 
         private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill };
         private readonly AddonsTab addons;
+        private readonly PacksTab packs;
 
         public MainForm()
         {
@@ -44,6 +45,7 @@ namespace GmodAddonInstaller
             MinimumSize = new Size(620, 600);
             StartPosition = FormStartPosition.CenterScreen;
             addons = new AddonsTab(() => folder.Text, DataFolder, Write);
+            packs = new PacksTab(() => folder.Text, DataFolder, Write);
             BuildLayout();
             tabs.SelectedIndexChanged += async (s, e) => await ReloadTab();
             browse.Click += (s, e) => ChooseFolder();
@@ -62,6 +64,7 @@ namespace GmodAddonInstaller
             table.Controls.Add(browse, 1, 1);
             tabs.TabPages.Add(Page("Install", BuildInstall()));
             tabs.TabPages.Add(Page("My addons", addons));
+            tabs.TabPages.Add(Page("Packs", packs));
             AddWide(table, tabs, 3);
             AddWide(table, Heading("Activity"), 4);
             AddWide(table, log, 5);
@@ -99,6 +102,7 @@ namespace GmodAddonInstaller
         private async Task ReloadTab()
         {
             if (tabs.SelectedIndex == 1) await addons.Reload();
+            if (tabs.SelectedIndex == 2) packs.Reload();
         }
 
         private Label Heading(string text) => new Label
