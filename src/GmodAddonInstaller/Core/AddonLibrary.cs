@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
@@ -51,6 +52,22 @@ namespace GmodAddonInstaller.Core
         {
             Trace.WriteLine("Deleting " + addon.Folder);
             Delete(new DirectoryInfo(addon.Folder));
+        }
+
+        /// <summary>
+        /// Runs an action on each addon, continuing after failures.
+        /// Returns one message for each addon that failed.
+        /// </summary>
+        public static List<string> ForEach(IEnumerable<InstalledAddon> addons, Action<InstalledAddon> action)
+        {
+            var errors = new List<string>();
+            foreach (var addon in addons)
+            {
+                try { action(addon); }
+                catch (IOException error) { errors.Add(addon.Name + ": " + error.Message); }
+                catch (UnauthorizedAccessException error) { errors.Add(addon.Name + ": " + error.Message); }
+            }
+            return errors;
         }
 
         private static void Delete(DirectoryInfo folder)

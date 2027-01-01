@@ -225,6 +225,21 @@ namespace GmodAddonInstaller.Tests
             Directory.Delete(game, true);
         }
 
+        [Fact]
+        public void BulkActionContinuesAfterAFailure()
+        {
+            var game = NewGame("one", "two");
+            Directory.CreateDirectory(Path.Combine(game, "garrysmod", "addons_disabled", "one"));
+            var library = new AddonLibrary(game);
+            var enabled = library.List().FindAll(a => a.Enabled);
+
+            var errors = AddonLibrary.ForEach(enabled, a => library.SetEnabled(a, false));
+
+            Assert.True(errors.Count == 1);
+            Assert.True(library.List().Exists(a => a.Name == "two" && !a.Enabled));
+            Directory.Delete(game, true);
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();
