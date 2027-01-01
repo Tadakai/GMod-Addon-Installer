@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -11,6 +12,7 @@ namespace GmodAddonInstaller.Core
         public static string Install(Workshop workshop, string gameFolder, string id, string download)
         {
             var gma = Directory.GetFiles(download, "*.gma").FirstOrDefault();
+            Trace.WriteLine("Item " + id + ": " + (gma == null ? "legacy archive" : "GMA " + new FileInfo(gma).Length + " bytes") + " in " + download);
             var temporary = gma == null ? Path.GetTempFileName() : null;
             try
             {

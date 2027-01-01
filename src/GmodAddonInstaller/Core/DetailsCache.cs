@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -51,6 +52,7 @@ namespace GmodAddonInstaller.Core
 
         private Dictionary<string, Workshop.Item> Request(IList<string> ids)
         {
+            Trace.WriteLine("Steam Web API: asking for " + ids.Count + " item(s): " + string.Join(", ", ids));
             var wait = lastRequest + Spacing - DateTime.UtcNow;
             if (wait > TimeSpan.Zero) Thread.Sleep(wait);
             try { return fetch(ids); }

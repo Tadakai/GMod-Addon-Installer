@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -39,13 +40,18 @@ namespace GmodAddonInstaller.Core
             var target = Path.Combine(root, addon.Name);
             if (Directory.Exists(target)) throw new IOException("Folder already exists: " + target);
             Directory.CreateDirectory(root);
+            Trace.WriteLine("Moving " + addon.Folder + " to " + target);
             Directory.Move(addon.Folder, target);
             addon.Folder = target;
             addon.Enabled = value;
         }
 
         /// <summary>Deletes an addon folder permanently.</summary>
-        public void Uninstall(InstalledAddon addon) => Delete(new DirectoryInfo(addon.Folder));
+        public void Uninstall(InstalledAddon addon)
+        {
+            Trace.WriteLine("Deleting " + addon.Folder);
+            Delete(new DirectoryInfo(addon.Folder));
+        }
 
         private static void Delete(DirectoryInfo folder)
         {

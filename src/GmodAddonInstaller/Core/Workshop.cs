@@ -65,6 +65,7 @@ namespace GmodAddonInstaller.Core
             // A second session covers SteamCMD updating itself and transient failures.
             for (var attempt = 0; attempt < 2 && pending.Count > 0; attempt++)
             {
+                Trace.WriteLine("SteamCMD session " + (attempt + 1) + " for " + pending.Count + " item(s)");
                 foreach (var id in RunSteamCmd(exe, pending, report))
                 {
                     var folder = Path.Combine(root, "steamapps", "workshop", "content", "4000", id);
@@ -98,6 +99,7 @@ namespace GmodAddonInstaller.Core
                     if (line.Trim().Length > 0) report(line.Trim());
                 }
                 process.WaitForExit();
+                Trace.WriteLine("SteamCMD exit code: " + process.ExitCode);
             }
             return succeeded;
         }
@@ -118,6 +120,7 @@ namespace GmodAddonInstaller.Core
             var exe = Path.Combine(root, "steamcmd.exe");
             if (File.Exists(exe)) return exe;
             Directory.CreateDirectory(root);
+            Trace.WriteLine("Downloading SteamCMD from " + SteamCmdUrl);
             var zip = Path.Combine(root, "steamcmd.zip");
             using (var client = new WebClient()) client.DownloadFile(SteamCmdUrl, zip);
             using (var archive = ZipFile.OpenRead(zip))
