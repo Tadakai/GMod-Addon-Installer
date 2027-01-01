@@ -72,6 +72,35 @@ namespace GmodAddonInstaller.Tests
             Assert.Null(Workshop.DownloadedId("ERROR! Download item 123 failed (Failure)."));
         }
 
+        [Fact]
+        public void LibraryDisablesEnablesAndUninstalls()
+        {
+            var game = NewGame("one");
+            var library = new AddonLibrary(game);
+            var addon = library.List()[0];
+
+            library.SetEnabled(addon, false);
+            Assert.True(!library.List()[0].Enabled);
+            library.SetEnabled(addon, true);
+            File.SetAttributes(Path.Combine(addon.Folder, "a.lua"), FileAttributes.ReadOnly);
+            library.Uninstall(addon);
+
+            Assert.True(library.List().Count == 0);
+            Directory.Delete(game, true);
+        }
+
+        private static string NewGame(params string[] addons)
+        {
+            var game = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            foreach (var name in addons)
+            {
+                var folder = Path.Combine(game, "garrysmod", "addons", name);
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "a.lua"), "hi");
+            }
+            return game;
+        }
+
         private static byte[] Archive(string name)
         {
             var stream = new MemoryStream();

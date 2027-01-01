@@ -7,7 +7,7 @@ namespace GmodAddonInstaller.Core
     /// <summary>Places addons inside the game's addons folder.</summary>
     public static class AddonFolder
     {
-        private const string Marker = ".workshop_id";
+        internal const string Marker = ".workshop_id";
 
         /// <summary>True when the path looks like a Garry's Mod base folder.</summary>
         public static bool IsGameFolder(string path) =>
