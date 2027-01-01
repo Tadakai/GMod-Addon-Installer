@@ -6,10 +6,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using GmodAddonInstaller.Core;
+using GmodAddonInstaller.UI;
 
 namespace GmodAddonInstaller
 {
-    /// <summary>Main window: game folder, item list, install button and log.</summary>
+    /// <summary>Main window: game folder, tabs and activity log.</summary>
     public sealed class MainForm : Form
     {
         private static readonly string DataFolder = Path.Combine(
@@ -32,14 +33,19 @@ namespace GmodAddonInstaller
         private readonly Label status = new Label { Text = "Ready", AutoSize = true, Anchor = AnchorStyles.Left };
         private readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Bottom, Height = 6, Visible = false };
 
+        private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill };
+        private readonly AddonsTab addons;
+
         public MainForm()
         {
             Text = "GMod Addon Installer";
             Font = new Font("Segoe UI", 9.5f);
-            ClientSize = new Size(640, 500);
-            MinimumSize = new Size(520, 440);
+            ClientSize = new Size(760, 680);
+            MinimumSize = new Size(620, 600);
             StartPosition = FormStartPosition.CenterScreen;
+            addons = new AddonsTab(() => folder.Text, DataFolder, Write);
             BuildLayout();
+            tabs.SelectedIndexChanged += async (s, e) => await ReloadTab();
             browse.Click += (s, e) => ChooseFolder();
             install.Click += async (s, e) => await InstallAll();
             FormClosing += (s, e) => e.Cancel = !install.Enabled;
@@ -48,24 +54,51 @@ namespace GmodAddonInstaller
 
         private void BuildLayout()
         {
-            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 7, Padding = new Padding(14) };
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            foreach (var height in new[] { 0, 0, 0, 40, 0, 0, 60 })
-                table.RowStyles.Add(height == 0 ? new RowStyle(SizeType.AutoSize) : new RowStyle(SizeType.Percent, height));
+            var table = NewTable(0, 0, 0, 70, 0, 30);
             AddWide(table, Heading("Game folder"), 0);
             folder.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             folder.Dock = DockStyle.None;
             table.Controls.Add(folder, 0, 1);
             table.Controls.Add(browse, 1, 1);
-            AddWide(table, Heading("Workshop IDs or links (one per line)"), 2);
-            AddWide(table, items, 3);
-            table.Controls.Add(status, 0, 4);
-            table.Controls.Add(install, 1, 4);
-            AddWide(table, Heading("Activity"), 5);
-            AddWide(table, log, 6);
+            tabs.TabPages.Add(Page("Install", BuildInstall()));
+            tabs.TabPages.Add(Page("My addons", addons));
+            AddWide(table, tabs, 3);
+            AddWide(table, Heading("Activity"), 4);
+            AddWide(table, log, 5);
             Controls.Add(table);
             Controls.Add(progress);
+        }
+
+        private Control BuildInstall()
+        {
+            var table = NewTable(0, 100, 0);
+            AddWide(table, Heading("Workshop IDs or links (one per line)"), 0);
+            AddWide(table, items, 1);
+            table.Controls.Add(status, 0, 2);
+            table.Controls.Add(install, 1, 2);
+            return table;
+        }
+
+        private static TableLayoutPanel NewTable(params int[] heights)
+        {
+            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = heights.Length, Padding = new Padding(8) };
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            foreach (var height in heights)
+                table.RowStyles.Add(height == 0 ? new RowStyle(SizeType.AutoSize) : new RowStyle(SizeType.Percent, height));
+            return table;
+        }
+
+        private static TabPage Page(string text, Control content)
+        {
+            var page = new TabPage(text) { UseVisualStyleBackColor = true };
+            page.Controls.Add(content);
+            return page;
+        }
+
+        private async Task ReloadTab()
+        {
+            if (tabs.SelectedIndex == 1) await addons.Reload();
         }
 
         private Label Heading(string text) => new Label
@@ -86,6 +119,8 @@ namespace GmodAddonInstaller
         {
             install.Enabled = browse.Enabled = !busy;
             items.ReadOnly = busy;
+            // Other tabs move addon folders, so they wait for the installation.
+            for (var i = 1; i < tabs.TabCount; i++) tabs.TabPages[i].Enabled = !busy;
             progress.Visible = busy;
             progress.Style = busy ? ProgressBarStyle.Marquee : ProgressBarStyle.Blocks;
         }
@@ -102,7 +137,7 @@ namespace GmodAddonInstaller
                 Warn("The saved game folder no longer exists. Choose a new folder.");
         }
 
-        private void ChooseFolder()
+        private async void ChooseFolder()
         {
             using (var dialog = new FolderBrowserDialog { Description = "Select the Garry's Mod base folder" })
             {
@@ -119,6 +154,7 @@ namespace GmodAddonInstaller
                     File.WriteAllText(Settings, folder.Text);
                 }
                 catch (IOException error) { Write("Could not save the folder: " + error.Message); }
+                await ReloadTab();
             }
         }
 
