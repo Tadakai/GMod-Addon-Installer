@@ -76,13 +76,16 @@ namespace GmodAddonInstaller.UI
             if (addon.Enabled)
                 menu.Items.Add("Disable...", null, (s, e) => SelectToDisable(card));
             else
-                menu.Items.Add("Enable", null, (s, e) => Change(() => new AddonLibrary(gameFolder()).SetEnabled(addon, true)));
+                menu.Items.Add("Enable...", null, (s, e) => SelectToEnable(card));
             menu.Items.Add("Add to pack...", null, (s, e) => Try(() => SelectForPack(card)));
             menu.Items.Add("Uninstall...", null, (s, e) => SelectToUninstall(card));
             // Disposed after the click handlers have run.
             menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
             menu.Show(position);
         }
+
+        private void SelectToEnable(AddonCard first) => StartSelection(first, "Enable", null,
+            addon => !addon.Enabled, name => Enable());
 
         private void SelectToDisable(AddonCard first) => StartSelection(first, "Disable", null,
             addon => addon.Enabled, name => Disable());
@@ -112,6 +115,12 @@ namespace GmodAddonInstaller.UI
 
         private List<InstalledAddon> Selected() =>
             cards.Values.Where(c => c.Selected).Select(c => c.Addon).ToList();
+
+        private void Enable()
+        {
+            var library = new AddonLibrary(gameFolder());
+            Finish("Enabled", Selected(), addon => library.SetEnabled(addon, true));
+        }
 
         private void Disable()
         {
