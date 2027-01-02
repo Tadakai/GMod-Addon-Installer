@@ -14,6 +14,8 @@ namespace GmodAddonInstaller.UI
     internal sealed class AddonsTab : UserControl
     {
         private readonly SmoothPanel grid = new SmoothPanel();
+        private readonly Label enabledTitle = SectionTitle();
+        private readonly Label disabledTitle = SectionTitle();
         private readonly Dictionary<string, AddonCard> cards = new Dictionary<string, AddonCard>();
         private readonly SelectionBar bar;
         private readonly Func<string> gameFolder;
@@ -57,15 +59,37 @@ namespace GmodAddonInstaller.UI
                 cards[gone].Dispose();
                 cards.Remove(gone);
             }
-            for (var i = 0; i < addons.Count; i++)
-            {
-                if (!cards.TryGetValue(Key(addons[i]), out var card))
-                    grid.Controls.Add(card = cards[Key(addons[i])] = new AddonCard(addons[i], Clicked, ShowMenu));
-                card.Show(addons[i]);
-                grid.Controls.SetChildIndex(card, i);
-            }
+            var position = 0;
+            Arrange(enabledTitle, "Enabled", addons.Where(x => x.Enabled).ToList(), addons.Count, ref position);
+            Arrange(disabledTitle, "Disabled", addons.Where(x => !x.Enabled).ToList(), addons.Count, ref position);
             grid.ResumeLayout();
         }
+
+        // Places a title and its cards, each group starting on its own row.
+        private void Arrange(Label title, string name, List<InstalledAddon> group, int total, ref int position)
+        {
+            title.Text = name + " (" + group.Count + ")";
+            title.Visible = total > 0;
+            grid.Controls.Add(title);
+            grid.Controls.SetChildIndex(title, position++);
+            grid.SetFlowBreak(title, true);
+            for (var i = 0; i < group.Count; i++)
+            {
+                AddonCard card;
+                if (!cards.TryGetValue(Key(group[i]), out card))
+                    grid.Controls.Add(card = cards[Key(group[i])] = new AddonCard(group[i], Clicked, ShowMenu));
+                card.Show(group[i]);
+                grid.Controls.SetChildIndex(card, position++);
+                grid.SetFlowBreak(card, i == group.Count - 1);
+            }
+        }
+
+        private static Label SectionTitle() => new Label
+        {
+            AutoSize = true,
+            Margin = new Padding(6, 12, 6, 2),
+            Font = new Font("Segoe UI", 11f, FontStyle.Bold)
+        };
 
         private string Key(InstalledAddon addon) => gameFolder() + "|" + addon.Name;
 
